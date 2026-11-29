@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="robots" content="noindex, nofollow">
+    <title>C:\gift\bouquet.exe</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            min-height: 100dvh;
+            background-color: #030604;
+            color: #d7ffe5;
+            font-family: "Courier New", Consolas, "Lucida Console", monospace;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+        }
+
+        /* Живой фон: сетка из квадратиков + двоичный код */
+        #bg-matrix {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Ретро-полосы старого ЭЛТ-монитора (CRT scanlines) */
+        .crt-scanlines {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 50;
+            background: repeating-linear-gradient(
+                to bottom,
+                rgba(0, 0, 0, 0) 0px,
+                rgba(0, 0, 0, 0) 2px,
+                rgba(0, 0, 0, 0.28) 3px
+            );
+        }
+
+        /* Окно командной строки */
+        .terminal-window {
+            position: relative;
+            z-index: 10;
+            width: 100%;
+            max-width: 460px;
+            background: rgba(4, 9, 6, 0.88);
+            border: 1px solid #2b6e44;
+            box-shadow: 0 0 28px rgba(0, 255, 128, 0.12), inset 0 0 20px rgba(0, 255, 128, 0.04);
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Верхняя шапка окна терминала */
+        .term-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 7px 10px;
+            background: #0b1c12;
+            border-bottom: 1px solid #2b6e44;
+            font-size: 11px;
+            color: #5ef29a;
+            letter-spacing: 0.5px;
+        }
+
+        .term-controls {
+            display: flex;
+            gap: 6px;
+            color: #3db36d;
+            font-weight: bold;
+        }
+
+        .term-cmd {
+            padding: 8px 12px 0;
+            font-size: 11px;
+            color: #4bd682;
+            opacity: 0.9;
+        }
+
+        .term-cmd span {
+            color: #ff75a0;
+        }
+
+        /* Область 3D-букета */
+        .canvas-wrap {
+            position: relative;
+            width: 100%;
+            height: 47dvh;
+            min-height: 270px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #bouquet-canvas {
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+            touch-action: pan-y;
+        }
+
+        #bouquet-canvas:active {
+            cursor: grabbing;
+        }
+
+        .hint {
+            text-align: center;
+            font-size: 10px;
+            color: #3f8a5e;
+            letter-spacing: 1px;
+            padding-bottom: 8px;
+            text-transform: uppercase;
+        }
+
+        /* Блок двоичного кода */
+        .cipher-box {
+            border-top: 1px dashed #255c39;
+            padding: 12px;
+            background: rgba(2, 6, 4, 0.75);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .cipher-text {
+            font-size: 12px;
+            line-height: 1.5;
+            text-align: center;
+            word-break: break-word;
+            min-height: 62px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .cipher-text.binary-mode {
+            color: #39d353;
+            text-shadow: 0 0 6px rgba(57, 211, 83, 0.35);
+            letter-spacing: 1px;
+        }
+
+        .cipher-text.decoded-mode {
+            color: #ffd6e6;
+            font-size: 13.5px;
+            font-weight: bold;
+            text-shadow: 0 0 8px rgba(255, 117, 160, 0.45);
+            letter-spacing: 0.3px;
+        }
+
+        .cursor {
+            display: inline-block;
+            margin-left: 3px;
+            color: #5ef29a;
+            animation: blink 0.9s steps(1) infinite;
+        }
+
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0; }
+        }
+
+        /* Ретро-кнопка командной строки */
+        .decode-btn {
+            background: #0a1f13;
+            color: #6bffa8;
+            border: 1px solid #42b872;
+            padding: 9px 18px;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: bold;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            cursor: pointer;
+            box-shadow: 3px 3px 0px #1f5c37;
+            transition: transform 0.1s, box-shadow 0.1s, background 0.15s;
+        }
+
+        .decode-btn:hover {
+            background: #123621;
+        }
+
+        .decode-btn:active {
+            transform: translate(2px, 2px);
+            box-shadow: 1px 1px 0px #1f5c37;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="bg-matrix"></canvas>
+    <div class="crt-scanlines"></div>
+
+    <div class="terminal-window">
+        <div class="term-header">
+            <span>root@nikita:~/for_my_girl/gift/05_12</span>
+            <div class="term-controls">[_] [□] [×]</div>
+        </div>
+
+        <div class="term-cmd">
+            $ ./render_bouquet --type=<span>"ТВ0И ЛЮБИМЫЕ ЦВ3ТЫ"</span>
+        </div>
+
+        <div class="canvas-wrap">
+            <canvas id="bouquet-canvas"></canvas>
+        </div>
+        <div class="hint">[ М0Жн0 КРУТИТЬ П4ЛЬЦ3М ]</div>
+
+        <div class="cipher-box">
+            <div class="cipher-text binary-mode" id="cipher-box">
+                <span><span id="cipher-display"></span><span class="cursor">█</span></span>
+            </div>
+            <button class="decode-btn" id="decode-btn" onclick="toggleCipher()">[ &gt; Р4СШИФР0В4ТЬ_01 ]</button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. ТВОЕ СЕКРЕТНОЕ СООБЩЕНИЕ
+        // ==========================================
+        const SECRET_MESSAGE = "З4Т0 ЭТИ ЦВ3ТЫ НИК0ГД4 Н3 З4ВЯНУТ,К4К И М0Я ЛЮБ0ВЬ К Т3Б3!)";
+
+        // ==========================================
+        // 2. РЕТРО-ФОН: СЕТКА КВАДРАТИКОВ + ДВОИЧНЫЙ КОД
+        // ==========================================
+        const bgCanvas = document.getElementById('bg-matrix');
+        const bgCtx = bgCanvas.getContext('2d');
+        const cellSize = 18;
+        let cols = 0, rows = 0;
+        let bgGrid = [];
+
+        function initBgMatrix() {
+            bgCanvas.width = window.innerWidth;
+            bgCanvas.height = window.innerHeight;
+            cols = Math.ceil(bgCanvas.width / cellSize);
+            rows = Math.ceil(bgCanvas.height / cellSize);
+            bgGrid = [];
+            for (let r = 0; r < rows; r++) {
+                const row = [];
+                for (let c = 0; c < cols; c++) {
+                    row.push({
+                        bit: Math.random() > 0.5 ? '1' : '0',
+                        visible: Math.random() > 0.35,
+                        bright: Math.random() > 0.9
+                    });
+                }
+                bgGrid.push(row);
+            }
+        }
+        window.addEventListener('resize', initBgMatrix);
+        initBgMatrix();
+
+        function drawBgMatrix() {
+            bgCtx.fillStyle = '#030604';
+            bgCtx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
+
+            // Рисуем темные квадратики-ячейки терминала и биты внутри
+            bgCtx.font = '11px "Courier New", monospace';
+            bgCtx.textAlign = 'center';
+            bgCtx.textBaseline = 'middle';
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const x = c * cellSize;
+                    const y = r * cellSize;
+
+                    // Обновляем случайные клетки для ретро-мерцания
+                    if (Math.random() < 0.012) {
+                        bgGrid[r][c].bit = bgGrid[r][c].bit === '1' ? '0' : '1';
+                        bgGrid[r][c].bright = Math.random() > 0.88;
+                    }
+
+                    // Едва заметный черный/темно-зеленый квадратик
+                    bgCtx.strokeStyle = 'rgba(0, 255, 110, 0.045)';
+                    bgCtx.strokeRect(x + 1, y + 1, cellSize - 2, cellSize - 2);
+
+                    const cell = bgGrid[r][c];
+                    if (cell.visible) {
+                        bgCtx.fillStyle = cell.bright
+                            ? 'rgba(70, 255, 140, 0.16)'
+                            : 'rgba(35, 160, 85, 0.075)';
+                        bgCtx.fillText(cell.bit, x + cellSize / 2, y + cellSize / 2);
+                    }
+                }
+            }
+        }
+        drawBgMatrix();
+        setInterval(drawBgMatrix, 140);
+
+        // ==========================================
+        // 3. ГЕНЕРАЦИЯ 3D-БУКЕТА
+        // ==========================================
+        const canvas = document.getElementById('bouquet-canvas');
+        const ctx = canvas.getContext('2d');
+        const points = [];
+
+        function addPoint(x, y, z, ch, colors, size = 13) {
+            points.push({
+                x, y, z,
+                ch,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                size,
+                phase: Math.random() * Math.PI * 2
+            });
+        }
+
+        function addStem(fx, fy, fz) {
+            const greens = ['#2ecc71', '#27ae60', '#52e093', '#1abc9c'];
+            const steps = 22;
+            const knotX = fx * 0.14;
+            const knotY = -44;
+            const knotZ = fz * 0.14;
+
+            for (let i = 0; i <= steps; i++) {
+                const t = i / steps;
+                const x = fx * (1 - t) + knotX * t;
+                const y = fy * (1 - t) + knotY * t;
+                const z = fz * (1 - t) + knotZ * t;
+                addPoint(x, y, z, i % 3 === 0 ? '|' : '/', greens, 12);
+            }
+            for (let i = 1; i <= 10; i++) {
+                const t = i / 10;
+                const x = knotX - fx * 0.28 * t;
+                const y = knotY - 46 * t;
+                const z = knotZ - fz * 0.28 * t;
+                addPoint(x, y, z, '|', greens, 12);
+            }
+        }
+
+        // Розовые розы
+        function addRose(cx, cy, cz) {
+            addStem(cx, cy - 8, cz);
+            const colors = ['#ff4d8d', '#ff75a0', '#ff2e74', '#d61c5e', '#ff99bb'];
+            const chars = ['@', '&', '§', '*', '#'];
+            const total = 85;
+            for (let i = 0; i < total; i++) {
+                const t = i / total;
+                const angle = i * 2.39996;
+                const r = 2 + Math.sqrt(t) * 18;
+                const px = cx + r * Math.cos(angle);
+                const pz = cz + r * Math.sin(angle);
+                const py = cy - 4 + t * 12 + Math.sin(angle * 3) * 2.5;
+                addPoint(px, py, pz, chars[i % chars.length], colors, 13);
+            }
+        }
+
+        // Пионы
+        function addPeony(cx, cy, cz) {
+            addStem(cx, cy - 10, cz);
+            const colors = ['#ff9ebb', '#ffc2d4', '#ff75a0', '#ffe5ec', '#ff85b3'];
+            const chars = ['❀', '@', '#', '%', 'o'];
+            const total = 115;
+            for (let i = 0; i < total; i++) {
+                const t = i / total;
+                const phi = Math.acos(1 - 1.55 * t);
+                const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+                const ruffle = 1 + 0.18 * Math.sin(theta * 5) * Math.sin(phi * 3);
+                const R = 21 * ruffle;
+                const px = cx + R * Math.sin(phi) * Math.cos(theta);
+                const py = cy + R * Math.cos(phi) * 0.85;
+                const pz = cz + R * Math.sin(phi) * Math.sin(theta);
+                addPoint(px, py, pz, chars[i % chars.length], colors, 13);
+            }
+        }
+
+        // Гортензии
+        function addHydrangea(cx, cy, cz) {
+            addStem(cx, cy - 10, cz);
+            const colors = ['#7aa2ff', '#9d8cff', '#b8c0ff', '#64dfdf', '#a0c4ff'];
+            const chars = ['✿', '*', '+', '•', '✧'];
+            const clusters = 18;
+            for (let c = 0; c < clusters; c++) {
+                const phi = Math.acos(1 - 1.5 * (c + 0.5) / clusters);
+                const theta = Math.PI * (1 + Math.sqrt(5)) * c;
+                const R = 20;
+                const bx = cx + R * Math.sin(phi) * Math.cos(theta);
+                const by = cy + R * Math.cos(phi) * 0.8;
+                const bz = cz + R * Math.sin(phi) * Math.sin(theta);
+
+                for (let k = 0; k < 5; k++) {
+                    const ox = (Math.random() - 0.5) * 9;
+                    const oy = (Math.random() - 0.5) * 8;
+                    const oz = (Math.random() - 0.5) * 9;
+                    addPoint(bx + ox, by + oy, bz + oz, chars[(c + k) % chars.length], colors, 13);
+                }
+            }
+        }
+
+        // Листья
+        function addLeaf(cx, cy, cz, angleY, tilt) {
+            const greens = ['#2ecc71', '#27ae60', '#16a085', '#69f0ae'];
+            for (let u = 0; u <= 1; u += 0.14) {
+                const width = Math.sin(u * Math.PI) * 10;
+                for (let v = -1; v <= 1; v += 0.5) {
+                    const lx = v * width;
+                    const ly = u * 26 * Math.sin(tilt);
+                    const lz = u * 26 * Math.cos(tilt);
+                    const rx = lx * Math.cos(angleY) - lz * Math.sin(angleY);
+                    const rz = lx * Math.sin(angleY) + lz * Math.cos(angleY);
+                    addPoint(cx + rx, cy + ly, cz + rz, v === 0 ? '~' : '*', greens, 12);
+                }
+            }
+        }
+
+        addRose(0, 82, 8);
+        addRose(-42, 46, 34);
+        addRose(40, 52, -32);
+
+        addPeony(44, 40, 28);
+        addPeony(-44, 56, -24);
+        addPeony(-6, 34, 44);
+
+        addHydrangea(48, 68, -4);
+        addHydrangea(-48, 70, 6);
+        addHydrangea(4, 64, -44);
+
+        for (let i = 0; i < 7; i++) {
+            const a = (i / 7) * Math.PI * 2;
+            addLeaf(Math.cos(a) * 28, 12, Math.sin(a) * 28, a, 0.55);
+        }
+
+        const ribbonColors = ['#ff85b3', '#ffb3c6', '#ffd166'];
+        for (let i = 0; i < 36; i++) {
+            const a = (i / 36) * Math.PI * 2;
+            addPoint(Math.cos(a) * 14, -44, Math.sin(a) * 14, '=', ribbonColors, 12);
+            addPoint(Math.cos(a) * 14, -41, Math.sin(a) * 14, '~', ribbonColors, 12);
+        }
+        for (let i = 0; i < 24; i++) {
+            const a = (i / 24) * Math.PI * 2;
+            addPoint(-12 + Math.cos(a) * 11, -43 + Math.sin(a) * 6, 15, '*', ribbonColors, 12);
+            addPoint(12 + Math.cos(a) * 11, -43 + Math.sin(a) * 6, 15, '*', ribbonColors, 12);
+        }
+        const wrapColors = ['rgba(85, 255, 160, 0.45)', 'rgba(200, 182, 255, 0.45)'];
+        for (let h = 0; h < 7; h++) {
+            const y = -40 + h * 11;
+            const r = 15 + h * 6.5;
+            const count = 16 + h * 2;
+            for (let i = 0; i < count; i++) {
+                const a = (i / count) * Math.PI * 2 + h * 0.2;
+                addPoint(Math.cos(a) * r, y, Math.sin(a) * r, i % 2 === 0 ? ':' : '.', wrapColors, 11);
+            }
+        }
+
+        // ==========================================
+        // 4. РЕНДЕР И ВРАЩЕНИЕ 3D-БУКЕТА
+        // ==========================================
+        let width = 0, height = 0;
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = rect.width;
+            height = rect.height;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        let rotY = 0;
+        let autoSpeed = 0.012;
+        let isDragging = false;
+        let lastX = 0;
+
+        canvas.addEventListener('pointerdown', (e) => {
+            isDragging = true;
+            lastX = e.clientX;
+        });
+        window.addEventListener('pointermove', (e) => {
+            if (!isDragging) return;
+            const dx = e.clientX - lastX;
+            rotY += dx * 0.012;
+            lastX = e.clientX;
+        });
+        window.addEventListener('pointerup', () => { isDragging = false; });
+        window.addEventListener('pointercancel', () => { isDragging = false; });
+
+        function renderBouquet(time) {
+            ctx.clearRect(0, 0, width, height);
+
+            if (!isDragging) rotY += autoSpeed;
+
+            const cosY = Math.cos(rotY);
+            const sinY = Math.sin(rotY);
+            const tiltX = -0.26;
+            const cosX = Math.cos(tiltX);
+            const sinX = Math.sin(tiltX);
+
+            const fov = 360;
+            const scaleFactor = Math.min(width, height) / 235;
+            const cx = width / 2;
+            const cy = height / 2 + 10;
+
+            const projected = new Array(points.length);
+            for (let i = 0; i < points.length; i++) {
+                const p = points[i];
+                const x1 = p.x * cosY - p.z * sinY;
+                const z1 = p.x * sinY + p.z * cosY;
+
+                const y2 = p.y * cosX + z1 * sinX;
+                const z2 = -p.y * sinX + z1 * cosX;
+
+                const perspective = fov / (fov - z2);
+                projected[i] = {
+                    sx: cx + x1 * scaleFactor * perspective,
+                    sy: cy - y2 * scaleFactor * perspective,
+                    z2,
+                    perspective,
+                    p
+                };
+            }
+
+            projected.sort((a, b) => a.z2 - b.z2);
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            for (let i = 0; i < projected.length; i++) {
+                const item = projected[i];
+                const p = item.p;
+                const depthAlpha = Math.max(0.28, Math.min(1, (item.z2 + 85) / 145));
+                const shimmer = 0.85 + 0.15 * Math.sin(time * 0.004 + p.phase);
+
+                ctx.globalAlpha = depthAlpha * shimmer;
+                ctx.fillStyle = p.color;
+                const fontSize = Math.max(8, Math.round(p.size * scaleFactor * item.perspective * 0.72));
+                ctx.font = `bold ${fontSize}px "Courier New", monospace`;
+                ctx.fillText(p.ch, item.sx, item.sy);
+            }
+
+            ctx.globalAlpha = 1;
+            requestAnimationFrame(renderBouquet);
+        }
+        requestAnimationFrame(renderBouquet);
+
+        // ==========================================
+        // 5. ДВОИЧНЫЙ КОД И АНИМАЦИЯ РАСШИФРОВКИ
+        // ==========================================
+        const cipherBox = document.getElementById('cipher-box');
+        const display = document.getElementById('cipher-display');
+        const decodeBtn = document.getElementById('decode-btn');
+
+        let isDecoded = false;
+        let isAnimating = false;
+        let binaryChars = [];
+
+        function generateBinaryBlock() {
+            const len = Math.max(SECRET_MESSAGE.length * 2, 120);
+            const arr = [];
+            for (let i = 0; i < len; i++) {
+                if (i > 0 && i % 8 === 0) arr.push(' ');
+                arr.push(Math.random() > 0.5 ? '1' : '0');
+            }
+            return arr;
+        }
+
+        binaryChars = generateBinaryBlock();
+        display.innerText = binaryChars.join('');
+
+        setInterval(() => {
+            if (isDecoded || isAnimating) return;
+            for (let k = 0; k < 4; k++) {
+                const idx = Math.floor(Math.random() * binaryChars.length);
+                if (binaryChars[idx] === '0') binaryChars[idx] = '1';
+                else if (binaryChars[idx] === '1') binaryChars[idx] = '0';
+            }
+            display.innerText = binaryChars.join('');
+        }, 120);
+
+        function toggleCipher() {
+            if (isAnimating) return;
+            isAnimating = true;
+
+            const glitchPool = '0101#*@%&!?';
+            const targetText = isDecoded ? binaryChars.join('') : SECRET_MESSAGE;
+            const startText = display.innerText;
+            const steps = 26;
+            let step = 0;
+
+            if (!isDecoded) {
+                cipherBox.classList.remove('binary-mode');
+                cipherBox.classList.add('decoded-mode');
+            } else {
+                cipherBox.classList.remove('decoded-mode');
+                cipherBox.classList.add('binary-mode');
+            }
+
+            const timer = setInterval(() => {
+                step++;
+                const progress = step / steps;
+                const currentLen = Math.round(startText.length + (targetText.length - startText.length) * progress);
+                const revealedCount = Math.floor(targetText.length * progress);
+
+                let out = '';
+                for (let i = 0; i < currentLen; i++) {
+                    if (i < revealedCount) {
+                        out += targetText[i] || '';
+                    } else if (targetText[i] === ' ') {
+                        out += ' ';
+                    } else {
+                        out += glitchPool[Math.floor(Math.random() * glitchPool.length)];
+                    }
+                }
+
+                display.innerText = out;
+
+                if (step >= steps) {
+                    clearInterval(timer);
+                    display.innerText = targetText;
+                    isDecoded = !isDecoded;
+                    isAnimating = false;
+                    decodeBtn.innerText = isDecoded ? '[ > З4ШИФР0В4ТЬ_01 ]' : '[ > Р4СШИФР0В4ТЬ_01 ]';
+                }
+            }, 35);
+        }
+    </script>
+</body>
+</html>
